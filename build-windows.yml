@@ -1,0 +1,46 @@
+name: Build Main Engine for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure project
+        run: cmake -S . -B build -A x64
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Package portable tools
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item build/bin/Release/*.exe package/ -ErrorAction SilentlyContinue
+          if (-not (Test-Path package/MainEngine.exe)) {
+            Copy-Item build/bin/*.exe package/ -ErrorAction SilentlyContinue
+          }
+          if (-not (Test-Path package/MainEngine.exe)) {
+            throw 'MainEngine.exe was not produced.'
+          }
+          @'
+          Run MainEngine.exe to open the launcher. Keep all tool EXE files in the same folder.
+          '@ | Set-Content package/README.txt
+          Compress-Archive -Path package/* -DestinationPath MainEngine-Windows-x64.zip -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MainEngine-Windows-x64
+          path: MainEngine-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
